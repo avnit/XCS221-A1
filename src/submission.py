@@ -24,8 +24,9 @@ def extractWordFeatures(x: str) -> FeatureVector:
     @return dict: feature vector representation of x.
     Example: "I am what I am" --> {'I': 2, 'am': 2, 'what': 1}
     """
-    pass
+    
     # ### START CODE HERE ###
+    return Counter(x.split())
     # ### END CODE HERE ###
 
 
@@ -58,6 +59,14 @@ def learnPredictor(
     """
     weights = {}  # feature => weight
     # ### START CODE HERE ###
+    for epoch in range(numEpochs):
+        for x, y in trainExamples:
+            phi = featureExtractor(x)
+            score = dotProduct(weights, phi)
+            if score * y < 1:
+                # Update weights
+                for feature, value in phi.items():
+                     weights[feature] = weights.get(feature, 0.0) + eta * y * value
     # ### END CODE HERE ###
     return weights
 
@@ -81,9 +90,21 @@ def generateDataset(numExamples: int, weights: WeightVector) -> List[Example]:
 
     # Note that the weight vector can be arbitrary during testing.
     def generateExample() -> Tuple[Dict[str, int], int]:
-        phi = None
-        y = None
+        phi = {}
         # ### START CODE HERE ###
+        if not weights:
+            phi['bias'] = 1
+        else :
+            weights_keys = list(weights.keys())
+            num_features = random.randint(1, len(weights_keys))
+            subset_keys = random.sample(weights_keys, num_features)
+            for key in subset_keys:
+                phi[key] = random.randint(1, 10)
+            score = dotProduct(weights, phi)
+            if score > 0:
+                y = 1
+            else:
+                y = -1
         # ### END CODE HERE ###
         return (phi, y)
 
@@ -103,8 +124,14 @@ def extractCharacterFeatures(n: int) -> Callable[[str], FeatureVector]:
     """
 
     def extract(x):
-        pass
+        
         # ### START CODE HERE ###
+        x = x.replace(" ", "") # Remove spaces
+        features = {}
+        for i in range(len(x) - n + 1):
+            ngram = x[i:i+n]
+            features[ngram] = features.get(ngram, 0) + 1
+        return features
         # ### END CODE HERE ###
 
     return extract
@@ -170,4 +197,43 @@ def kmeans(
             final reconstruction loss)
     """
     # ### START CODE HERE ###
+    random.seed(42)  # For reproducibility
+    N = len(examples)
+    centers = [dict(examples[i]) for i in random.sample(range(N), K)]
+    assignments = [None] * N
+
+    def squaredDistance(v1, v2):
+        keys = set(v1.keys()) | set(v2.keys())
+        return sum((v1.get(k, 0.0) - v2.get(k, 0.0)) ** 2 for k in keys)
+
+    for epoch in range(maxEpochs):
+        # Assign step
+        new_assignments = []
+        for ex in examples:
+            dists = [squaredDistance(ex, c) for c in centers]
+            new_assignments.append(dists.index(min(dists)))
+        if new_assignments == assignments and epoch > 0:
+            break
+        assignments = new_assignments
+
+        # Update step
+        cluster_sums = [{} for _ in range(K)]
+        cluster_counts = [0] * K
+        for idx, a in enumerate(assignments):
+            for k, v in examples[idx].items():
+                cluster_sums[a][k] = cluster_sums[a].get(k, 0.0) + v
+            cluster_counts[a] += 1
+        for k in range(K):
+            if cluster_counts[k] > 0:
+                # Average each feature
+                centers[k] = {key: val / cluster_counts[k] for key, val in cluster_sums[k].items()}
+            else:
+                # Empty cluster: reinitialize to a random example
+                centers[k] = dict(random.choice(examples))
+
+    # Compute reconstruction loss
+    loss = 0.0
+    for i, ex in enumerate(examples):
+        loss += squaredDistance(ex, centers[assignments[i]])
+    return centers, assignments, loss
     # ### END CODE HERE ###
